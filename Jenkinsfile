@@ -1,14 +1,10 @@
+
 pipeline {
     agent any
 
     tools {
         jdk 'JDK 25'
         maven 'Maven-3.10'
-    }
-
-    environment {
-        DOCKER_IMAGE = 'jithins93809/GradeCalculator'
-        IMAGE_TAG = "build-${BUILD_NUMBER}"
     }
 
     stages {
@@ -19,42 +15,23 @@ pipeline {
             }
         }
 
-        stage('Application Build') {
+        stage('Maven Build and Test') {
             steps {
-                echo 'Building Java application...'
-                bat 'mvn clean package'
+                bat 'mvn clean verify'
             }
         }
 
-        stage('Docker Image Build') {
+        stage('SonarQube Analysis') {
             steps {
-                echo 'Building Docker image...'
-                bat 'docker build -t %DOCKER_IMAGE%:%IMAGE_TAG% .'
-            }
-        }
-
-        stage('Docker Image Tagging') {
-            steps {
-                echo 'Tagging Docker image...'
-                bat 'docker tag %DOCKER_IMAGE%:%IMAGE_TAG% %DOCKER_IMAGE%:latest'
-            }
-        }
-
-        stage('Push to Docker Hub') {
-            steps {
-                withCredentials([
-                    usernamePassword(
-                        credentialsId: 'dockerhub-creds',
-                        usernameVariable: 'DOCKER_USERNAME',
-                        passwordVariable: 'DOCKER_PASSWORD'
-                    )
-                ]) {
-                    bat '''
-                        echo %DOCKER_PASSWORD% | docker login -u %DOCKER_USERNAME% --password-stdin
-                        docker push %DOCKER_IMAGE%:%IMAGE_TAG%
-                        docker push %DOCKER_IMAGE%:latest
-                        docker logout
-                    '''
+                withSonarQubeEnv('SonarQube-Local') {
+                    withCredentials([
+                        string(
+                            credentialsId: 'grade-calculator-token',
+                            variable: 'SONAR_TOKEN'
+                        )
+                    ]) {
+                        bat 'mvn sonar:sonar -Dsonar.token=%SONAR_TOKEN%'
+                    }
                 }
             }
         }
@@ -62,10 +39,10 @@ pipeline {
 
     post {
         success {
-            echo 'Docker image successfully pushed to Docker Hub!'
+            echo 'Maven build and SonarQube analysis completed successfully!'
         }
         failure {
-            echo 'Pipeline failed. Check the Jenkins console output.'
+            echo 'Pipeline failed. Check Jenkins Console Output.'
         }
     }
 }
